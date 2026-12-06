@@ -1,0 +1,162 @@
+<header class="topbar">
+  <div class="container topbar-inner">
+    <div class="brand">
+      <span class="brand-mark chain" aria-hidden="true"></span>
+      <span>Encurtador de URLs</span>
+    </div>
+    @if (connected()) {
+      <button type="button" class="button button-secondary" (click)="disconnect()" [disabled]="busy()">
+        Desconectar
+      </button>
+    }
+  </div>
+</header>
+
+<main class="container" [class.access-main]="!connected()">
+  @if (!connected()) {
+    <section class="access" aria-labelledby="access-heading">
+      <div class="access-intro">
+        <div class="access-copy">
+          <h1 id="access-heading">Gerencie<br>seus links.</h1>
+          <p>Crie URLs para compartilhar, personalize o código e escolha quando cada link expira.</p>
+        </div>
+        <div class="access-art" aria-hidden="true">
+          <span class="art-orbit"></span>
+          <span class="art-orbit"></span>
+          <span class="art-chain chain"></span>
+        </div>
+      </div>
+      <div class="access-form">
+        <h2>Acesso ao painel</h2>
+        <p class="muted">Use o token administrativo configurado no arquivo <code>.env</code> da sua stack.</p>
+        @if (error()) {
+          <p class="feedback feedback-error" role="alert">{{ error() }}</p>
+        }
+        <form (submit)="$event.preventDefault(); connect()" [attr.aria-busy]="busy()">
+          <label for="token">Token administrativo</label>
+          <div class="token-field">
+            <input id="token" [type]="tokenVisible() ? 'text' : 'password'" [formControl]="tokenInput"
+              placeholder="Cole o token de acesso" autocomplete="off" spellcheck="false" required>
+            <button type="button" class="text-button" (click)="toggleToken()" aria-controls="token">
+              {{ tokenVisible() ? 'Ocultar' : 'Mostrar' }}
+            </button>
+          </div>
+          <button type="submit" class="button button-primary full-width" [disabled]="busy() || tokenInput.invalid">
+            {{ pending() === 'connect' ? 'Conectando…' : 'Conectar' }}
+          </button>
+        </form>
+      </div>
+    </section>
+  } @else {
+    <div class="dashboard-heading">
+      <h1>Seus links</h1>
+    </div>
+
+    @if (error()) {
+      <p class="feedback feedback-error" role="alert">{{ error() }}</p>
+    }
+    @if (notice()) {
+      <p class="feedback feedback-success" role="status">{{ notice() }}</p>
+    }
+
+    <div class="dashboard">
+      <section class="panel create-panel" aria-labelledby="create-title">
+        <header class="panel-heading">
+          <span class="panel-mark chain" aria-hidden="true"></span>
+          <h2 id="create-title">Novo link</h2>
+        </header>
+        <form class="fields" [formGroup]="form" (ngSubmit)="create()" [attr.aria-busy]="pending() === 'create'">
+          <div>
+            <label for="target">URL de destino</label>
+            <input id="target" type="url" formControlName="target_url" placeholder="https://exemplo.com/pagina"
+              maxlength="4096" required [attr.aria-invalid]="invalidTarget()" [attr.aria-describedby]="invalidTarget() ? 'target-error' : null">
+            @if (invalidTarget()) {
+              <small id="target-error" class="field-error">Informe uma URL válida que comece com HTTP ou HTTPS.</small>
+            }
+          </div>
+          <div>
+            <label for="code">Alias <span class="optional">Opcional</span></label>
+            <input id="code" formControlName="code" placeholder="ex.: meu-projeto" maxlength="32"
+              [attr.aria-invalid]="invalidCode()" aria-describedby="code-help">
+            <small id="code-help" [class.field-error]="invalidCode()">
+              @if (invalidCode()) {
+                Use de 4 a 32 letras sem acento, números, hífens ou sublinhados.
+              } @else {
+                Deixe vazio para gerar um código automático.
+              }
+            </small>
+          </div>
+          <div>
+            <label for="expiration">Expiração <span class="optional">Opcional</span></label>
+            <input id="expiration" type="datetime-local" formControlName="expires_at">
+          </div>
+          <button type="submit" class="button button-primary full-width" [disabled]="busy()">
+            {{ pending() === 'create' ? 'Criando link…' : 'Encurtar URL' }}
+          </button>
+        </form>
+        @if (latestLink(); as link) {
+          <div class="result">
+            <strong>URL curta</strong>
+            <a [href]="shortURL(link.code)" target="_blank" rel="noopener noreferrer">{{ shortURL(link.code) }}</a>
+            <button type="button" class="button button-secondary" (click)="copy(link.code)">Copiar URL</button>
+          </div>
+        }
+      </section>
+
+      <section class="panel links-panel" aria-labelledby="links-title" [attr.aria-busy]="pending() === 'list'">
+        <header class="panel-heading list-heading">
+          <h2 id="links-title">Links criados</h2>
+          @if (links().length > 0) {
+            <span class="list-count">{{ links().length }} {{ nextAfter() ? 'exibidos' : (links().length === 1 ? 'link' : 'links') }}</span>
+          }
+        </header>
+        @if (links().length === 0) {
+          <div class="empty-state">
+            <span class="empty-mark chain" aria-hidden="true"></span>
+            <h3>Nenhum link criado</h3>
+            <p class="muted">Use o formulário para criar sua primeira URL curta.</p>
+          </div>
+        } @else {
+          <ul class="link-list">
+            @for (link of links(); track link.code) {
+              @let linkStatus = status(link);
+              <li class="link-row">
+                <div class="link-details">
+                  <div class="link-heading">
+                    @if (linkStatus === 'Ativo') {
+                      <a class="short-link" [href]="shortURL(link.code)" target="_blank"
+                        rel="noopener noreferrer">{{ shortURL(link.code) }}</a>
+                    } @else {
+                      <strong class="short-link">{{ shortURL(link.code) }}</strong>
+                    }
+                    <span class="status" [class.status-active]="linkStatus === 'Ativo'"
+                      [class.status-expired]="linkStatus === 'Expirado'">{{ linkStatus }}</span>
+                  </div>
+                  <span class="destination muted">{{ link.target_url }}</span>
+                  @if (link.expires_at) {
+                    <small>Expiração: {{ link.expires_at | date:'dd/MM/yyyy HH:mm' }}</small>
+                  }
+                </div>
+                @if (linkStatus === 'Ativo') {
+                  <div class="actions">
+                    <button type="button" class="button button-secondary compact" (click)="copy(link.code)"
+                      [attr.aria-label]="'Copiar ' + link.code">Copiar</button>
+                    <button type="button" class="button button-quiet compact" [disabled]="busy()" (click)="disable(link)"
+                      [attr.aria-label]="'Desativar ' + link.code">Desativar</button>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+          @if (nextAfter()) {
+            <div class="list-footer">
+              <button type="button" class="button button-secondary" [disabled]="busy()" (click)="loadMore()">
+                {{ pending() === 'list' ? 'Carregando…' : 'Carregar mais' }}
+              </button>
+            </div>
+          }
+        }
+      </section>
+    </div>
+  }
+</main>

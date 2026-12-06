@@ -1,0 +1,4 @@
+asyncpg==0.31.0
+fastapi==0.128.0
+uvicorn==0.40.0
+valkey==6.1.1
